@@ -9,6 +9,10 @@
 #include "ThemeUtils.h"
 #include "net/SrunClient.h"
 
+#ifdef Q_OS_MACOS
+#include "platform/MacActivationPolicy.h"
+#endif
+
 #include <QApplication>
 #include <QCheckBox>
 #include <QGuiApplication>
@@ -46,6 +50,12 @@ MainWindow::MainWindow(SrunClient *client, QWidget *parent)
     m_postLoginTimer->setSingleShot(true);
 
     connectSignals();
+#ifdef Q_OS_MACOS
+    connect(qApp, &QGuiApplication::applicationStateChanged, this,
+            [this](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive) refreshMacLoginItem();
+    });
+#endif
     applyLogExpanded(m_config.logExpanded);
     logWelcome();
     applyTheme(m_config.themeId);
@@ -59,6 +69,36 @@ MainWindow::MainWindow(SrunClient *client, QWidget *parent)
     }
     setWindowTitle(QString("%1 v%2 by %3")
                        .arg(AppInfo::Description, AppInfo::Version, AppInfo::Author));
+}
+
+QString MainWindow::backgroundActionText() {
+#ifdef Q_OS_MACOS
+    return QStringLiteral("在菜单栏中运行");
+#else
+    return QStringLiteral("最小化到托盘");
+#endif
+}
+
+void MainWindow::hideToTray() {
+    hide();
+#ifdef Q_OS_MACOS
+    setMacBackgroundMode(true);
+#endif
+}
+
+void MainWindow::restoreFromTray() {
+#ifdef Q_OS_MACOS
+    setMacBackgroundMode(false);
+#endif
+    if (isMinimized()) {
+        showNormal();
+    } else {
+        show();
+    }
+    QTimer::singleShot(0, this, [this] {
+        raise();
+        activateWindow();
+    });
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
@@ -77,7 +117,7 @@ void MainWindow::closeEvent(QCloseEvent *event) {
     switch (m_config.closeAction) {
         case CloseAction::MinimizeToTray:
             event->ignore();
-            hide();
+            hideToTray();
             return;
         case CloseAction::Quit:
             saveWindowGeometryToConfig();
@@ -90,9 +130,9 @@ void MainWindow::closeEvent(QCloseEvent *event) {
     QMessageBox box(this);
     box.setWindowTitle("关闭");
     box.setIcon(QMessageBox::Question);
-    box.setText("你想退出程序还是最小化到托盘？");
+    box.setText(QStringLiteral("你想退出程序还是%1？").arg(backgroundActionText()));
 
-    const QPushButton *minBtn = box.addButton("最小化到托盘", QMessageBox::AcceptRole);
+    const QPushButton *minBtn = box.addButton(backgroundActionText(), QMessageBox::AcceptRole);
     box.addButton("退出程序", QMessageBox::DestructiveRole);  // const QPushButton *quitBtn
     const QPushButton *cancelBtn = box.addButton("取消", QMessageBox::RejectRole);
     auto *rememberBox = new QCheckBox("记住我的选择");
@@ -118,7 +158,7 @@ void MainWindow::closeEvent(QCloseEvent *event) {
 
     if (action == CloseAction::MinimizeToTray) {
         event->ignore();
-        hide();
+        hideToTray();
     } else {
         saveWindowGeometryToConfig();
         event->accept();

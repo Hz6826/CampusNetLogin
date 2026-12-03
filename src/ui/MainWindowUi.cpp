@@ -414,7 +414,7 @@ void MainWindow::buildUiMiscSetting(QVBoxLayout *uiSettingsLayout) {
 
     m_defaultCloseActionCombo->addItem("每次询问",
     static_cast<int>(CloseAction::Ask));
-    m_defaultCloseActionCombo->addItem("最小化到托盘",
+    m_defaultCloseActionCombo->addItem(backgroundActionText(),
         static_cast<int>(CloseAction::MinimizeToTray));
     m_defaultCloseActionCombo->addItem("退出程序",
         static_cast<int>(CloseAction::Quit));
@@ -516,8 +516,13 @@ void MainWindow::buildUiAboutPanel(QWidget *parent) {
     qtNoticeLabel->setTextFormat(Qt::RichText);
     qtNoticeLabel->setOpenExternalLinks(false);
     auto openLicenses = [qtNoticeLabel] {
+#ifdef Q_OS_MACOS
+        const QString local = QCoreApplication::applicationDirPath()
+                              + QStringLiteral("/../Resources/LICENSES/NOTICE.txt");
+#else
         const QString local = QCoreApplication::applicationDirPath()
                               + "/LICENSES/NOTICE.txt";
+#endif
         if (QFile::exists(local)
             && QDesktopServices::openUrl(QUrl::fromLocalFile(local)))
             return;

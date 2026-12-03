@@ -66,6 +66,31 @@ set_target_properties(CampusNetLogin PROPERTIES
         WIN32_EXECUTABLE $<NOT:$<CONFIG:Debug>>
 )
 
+if (APPLE)
+    enable_language(OBJCXX)
+    find_library(APPKIT_FRAMEWORK AppKit REQUIRED)
+    find_library(SERVICE_MANAGEMENT_FRAMEWORK ServiceManagement REQUIRED)
+    set_target_properties(CampusNetLogin PROPERTIES
+            MACOSX_BUNDLE TRUE
+            MACOSX_BUNDLE_BUNDLE_NAME "校园网络助手"
+            MACOSX_BUNDLE_GUI_IDENTIFIER com.hz6826.campusnetlogin
+            MACOSX_BUNDLE_ICON_FILE AppIcon.icns
+            MACOSX_BUNDLE_BUNDLE_VERSION "${APP_NUMERIC_VERSION}"
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "${APP_NUMERIC_VERSION}"
+    )
+    set_source_files_properties(resources/macos/AppIcon.icns
+            PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    target_sources(CampusNetLogin PRIVATE
+            resources/macos/AppIcon.icns
+            src/platform/MacActivationPolicy.mm
+            src/platform/MacAutoStart.mm
+    )
+    target_link_libraries(CampusNetLogin PRIVATE
+            ${APPKIT_FRAMEWORK}
+            ${SERVICE_MANAGEMENT_FRAMEWORK}
+    )
+endif ()
+
 # ---------- 生成 AppInfo.h（含 Git 信息） ----------
 set(GIT_VERSION_FILE  ${CMAKE_BINARY_DIR}/generated/git_version.cmake)
 set(APPINFO_GENERATED ${CMAKE_BINARY_DIR}/generated/AppInfo.h)

@@ -68,6 +68,23 @@
 
 ^1: Android 客户端（Kotlin + Miuix）已独立维护：[CampusNetLoginAndroid](https://github.com/Hz6826/CampusNetLoginAndroid)，支持 Android 8.0 及以上版本。
 
+## macOS（Apple Silicon）
+
+打开 `CampusNetLogin-macOS-arm64.dmg`，将 `CampusNetLogin.app` 拖到镜像中的「应用程序」快捷方式，再从「应用程序」启动。当前打包流程面向 macOS 26.0 或更新版本，包内自带 Qt。开发测试包采用临时签名，通过网络下载后首次打开可能被 Gatekeeper 拦截。
+
+- 在「设置」勾选「登录时启动」，应用会在登录 macOS 用户账户后自动启动。如果显示「待系统批准」，请在系统设置的「登录项与扩展」中允许校园网络助手。
+- 关闭窗口时可选择「在菜单栏中运行」。主窗口和程序坞图标会收起，后台轮询继续。从状态栏图标可恢复窗口或退出。若从状态栏注销，确认框会临时显示，操作后回到后台。黄色最小化按钮保留 macOS 的原生行为。
+- 配置、日志和外部主题位于 `~/Library/Application Support/Hz6826/CampusNetLogin/`。
+
+本地构建测试包：
+
+```bash
+brew install cmake ninja qtbase qtsvg
+packaging/macos/package.sh
+```
+
+默认生成的 DMG 位于 `build/macos-package/`。需要 ZIP 时，运行 `packaging/macos/package.sh --zip`。也可以手动运行 GitHub Actions 的「Package macOS」工作流，完成后从该次运行下载包含 DMG 的构建产物。
+
 ## 自定义主题
 
 设置 → 外观 → 主题 可以切换主题。主题放在主题目录下，一个子文件夹即一套主题；可以分别提供浅色/深色样式，跟随系统明暗自动切换，`default` 表示恢复系统原生样式。

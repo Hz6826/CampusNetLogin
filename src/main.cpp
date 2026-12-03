@@ -2,7 +2,6 @@
 #include <QApplication>
 // ReSharper disable once CppUnusedIncludeDirective
 #include <QIcon>
-#include <QTimer>
 
 #include "net/SrunClient.h"
 #include "ui/MainWindow.h"
@@ -40,17 +39,7 @@ int main(int argc, char *argv[]) {
 
     // 第二个实例启动 → 唤起已有窗口
     QObject::connect(&instance, &SingleInstance::anotherInstanceStarted,
-                     &window, [&window] {
-                         if (window.isMinimized()) {
-                             window.showNormal();
-                         } else {
-                             window.show();
-                         }
-                         QTimer::singleShot(0, &window, [&window] {
-                             window.raise();
-                             window.activateWindow();
-                         });
-                     });
+                     &window, &MainWindow::restoreFromTray);
 
     client.startPolling(window.config().pollTimerIntervalMs);
     window.show();
