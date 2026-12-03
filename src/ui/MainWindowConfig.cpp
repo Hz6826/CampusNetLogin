@@ -11,6 +11,7 @@
 #include <QLayout>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QSignalBlocker>
 #include <QTabWidget>
 #include <QToolButton>
 #include <QWidget>
@@ -23,7 +24,11 @@ void MainWindow::loadConfigToUi() {
     m_acIdEdit->setText(m_config.acId);
     m_domainEdit->setText(m_config.domain);
 
+#ifdef Q_OS_MACOS
+    refreshMacLoginItem();
+#else
     m_autoStartCheck->setChecked(AutoStart::isEnabled());
+#endif
     m_autoLoginCheck->setChecked(m_config.autoLogin);
 
     m_filterHttpCheck->setChecked(m_config.filterHttpLog);
@@ -39,6 +44,27 @@ void MainWindow::loadConfigToUi() {
     if (idx >= 0)
         m_defaultCloseActionCombo->setCurrentIndex(idx);
 }
+
+#ifdef Q_OS_MACOS
+void MainWindow::refreshMacLoginItem() {
+    using Status = AutoStart::LoginItemStatus;
+    const auto status = AutoStart::loginItemStatus();
+    if (status == Status::Enabled && AutoStart::hasLegacyLoginItem()) {
+        AutoStart::setEnabled(true);
+    }
+    const QSignalBlocker blocker(m_autoStartCheck);
+    m_autoStartCheck->setChecked(status == Status::Enabled || status == Status::RequiresApproval);
+    QString label = QStringLiteral("登录时启动");
+    if (status == Status::RequiresApproval) {
+        label += QStringLiteral("（待系统批准）");
+    } else if (status == Status::Unavailable) {
+        label += QStringLiteral("（当前不可用）");
+    } else if (status == Status::Disabled && AutoStart::hasLegacyLoginItem()) {
+        label += QStringLiteral("（检测到旧版设置）");
+    }
+    m_autoStartCheck->setText(label);
+}
+#endif
 
 void MainWindow::syncAccountFieldsToConfig() {
     m_config.username = m_usernameEdit->text();

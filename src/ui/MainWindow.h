@@ -29,6 +29,9 @@ class MainWindow : public QMainWindow {
 
 public:
     explicit MainWindow(SrunClient *client, QWidget *parent = nullptr);
+    static QString backgroundActionText();
+    void hideToTray();
+    void restoreFromTray();
     bool eventFilter(QObject *obj, QEvent *event) override;
     void setForceQuit(bool force);
     const Config &config() const;
@@ -87,6 +90,9 @@ private:
 
     // ---------- 配置/窗口几何（MainWindowConfig.cpp） ----------
     void loadConfigToUi();
+#ifdef Q_OS_MACOS
+    void refreshMacLoginItem();
+#endif
     void syncAccountFieldsToConfig();
     bool saveConfigSilently();
     void saveWindowGeometryToConfig();

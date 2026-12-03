@@ -7,12 +7,21 @@
 
 class QString;
 
+#include <QtGlobal>
+
 namespace AutoStart {
 
     bool isEnabled();
     bool setEnabled(bool enabled);
 
     QString identifier();
+
+#ifdef Q_OS_MACOS
+    enum class LoginItemStatus { Disabled, Enabled, RequiresApproval, Unavailable };
+    LoginItemStatus loginItemStatus();
+    bool hasLegacyLoginItem();
+    void openLoginItemSettings();
+#endif
 } // namespace AutoStart
 
 #endif // AUTOSTART_H

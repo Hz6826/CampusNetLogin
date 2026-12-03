@@ -213,9 +213,13 @@ MainWindow::AutoLoginLogoutChoice MainWindow::askAutoLoginChoiceOnLogout() {
     const bool wasHidden = !isVisible();
     const bool wasMinimized = isMinimized();
     if (wasHidden || wasMinimized) {
+#ifdef Q_OS_MACOS
+        restoreFromTray();
+#else
         showNormal();
         raise();
         activateWindow();
+#endif
     }
 
     QMessageBox box(this);
@@ -232,7 +236,11 @@ MainWindow::AutoLoginLogoutChoice MainWindow::askAutoLoginChoiceOnLogout() {
     box.exec();
 
     if (wasHidden) {
+#ifdef Q_OS_MACOS
+        hideToTray();
+#else
         hide();
+#endif
     } else if (wasMinimized) {
         showMinimized();
     }
@@ -293,6 +301,18 @@ void MainWindow::onAutoLoginToggled(bool on) {
 
 void MainWindow::onAutoStartToggled(bool on) {
     const bool ok = AutoStart::setEnabled(on);
+#ifdef Q_OS_MACOS
+    refreshMacLoginItem();
+    saveConfigSilently();
+    if (!ok) {
+        appendLog("ERROR", "无法修改 macOS 登录项，请确认应用已解压并放在固定位置");
+    } else if (AutoStart::loginItemStatus() == AutoStart::LoginItemStatus::RequiresApproval) {
+        appendLog("INFO", "请在系统设置的「登录项与扩展」中允许校园网络助手");
+        AutoStart::openLoginItemSettings();
+    } else {
+        appendLog("INFO", on ? "已启用登录时启动" : "已取消登录时启动");
+    }
+#else
     if (!ok) {
         // 设置失败时把勾选框回滚，保证 UI 与注册表真实状态一致
         {
@@ -305,6 +325,7 @@ void MainWindow::onAutoStartToggled(bool on) {
     }
     saveConfigSilently();
     appendLog("INFO", on ? "已启用开机自启" : "已取消开机自启");
+#endif
 }
 
 void MainWindow::onCaptivePortalDetected(const QString &newBaseUrl) {

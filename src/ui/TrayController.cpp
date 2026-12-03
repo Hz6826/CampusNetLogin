@@ -76,8 +76,11 @@ void TrayController::createTray() {
 
     m_tray->show();
 
+#ifndef Q_OS_MACOS
+    // macOS 由状态栏菜单提供显示和退出操作。
     connect(m_tray, &QSystemTrayIcon::activated,
             this, &TrayController::onTrayActivated);
+#endif
 }
 
 void TrayController::createMenu() {
@@ -161,19 +164,15 @@ void TrayController::onTrayActivated(QSystemTrayIcon::ActivationReason reason) {
     if (reason == QSystemTrayIcon::Trigger) {
         // 左键单击：切换窗口显隐
         if (m_window->isVisible()) {
-            m_window->hide();
+            m_window->hideToTray();
         } else {
-            m_window->showNormal();
-            m_window->raise();
-            m_window->activateWindow();
+            onShowWindow();
         }
     }
 }
 
 void TrayController::onShowWindow() {
-    m_window->showNormal();
-    m_window->raise();
-    m_window->activateWindow();
+    m_window->restoreFromTray();
 }
 
 void TrayController::onAuthRequested() {

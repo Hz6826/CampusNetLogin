@@ -21,11 +21,7 @@
 #ifdef Q_OS_WIN
 #include <QSettings>
 #include <windows.h>
-#elif defined(Q_OS_MACOS)
-#include <QFile>
-#include <QProcess>
-#include <QStandardPaths>
-#else // Q_OS_LINUX
+#elif !defined(Q_OS_MACOS) // Linux / 其他 Unix
 #include <QFile>
 #include <QStandardPaths>
 #endif
@@ -140,83 +136,7 @@ namespace AutoStart {
             return commandMatches(verify);
         return !verify.contains(identifier());
     }
-#elif defined(Q_OS_MACOS)
-    namespace {
-        QString plistPath() {
-            return QDir::homePath()
-                + "/Library/LaunchAgents/"
-                + AutoStart::identifier() + ".plist";
-        }
-
-        QString launchLabel() {
-            return "com.hz6826." + AutoStart::identifier().toLower();
-        }
-
-        // 写入 plist 的 <string> 内容前做 XML 转义（& 必须最先处理）
-        QString xmlEscape(const QString &text) {
-            QString escaped = text;
-            escaped.replace(QLatin1Char('&'), QStringLiteral("&amp;"));
-            escaped.replace(QLatin1Char('<'), QStringLiteral("&lt;"));
-            escaped.replace(QLatin1Char('>'), QStringLiteral("&gt;"));
-            escaped.replace(QLatin1Char('"'), QStringLiteral("&quot;"));
-            escaped.replace(QLatin1Char('\''), QStringLiteral("&apos;"));
-            return escaped;
-        }
-    } // namespace
-
-    bool isEnabled() {
-        return QFile::exists(plistPath());
-    }
-
-    bool setEnabled(bool enabled) {
-        const QString path = plistPath();
-
-        if (!enabled) {
-            // 先从 launchd 卸载，再删文件
-            QProcess::execute("launchctl", {"unload", path});
-            QFile::remove(path);
-            return !QFile::exists(path);
-        }
-
-        // 确保父目录存在
-        if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
-            return false;
-        }
-
-        const QString exePath = QCoreApplication::applicationFilePath();
-        const QString label = launchLabel();
-
-        const QString content = QString(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-            "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
-            "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-            "<plist version=\"1.0\">\n"
-            "<dict>\n"
-            "    <key>Label</key>\n"
-            "    <string>%1</string>\n"
-            "    <key>ProgramArguments</key>\n"
-            "    <array>\n"
-            "        <string>%2</string>\n"
-            "    </array>\n"
-            "    <key>RunAtLoad</key>\n"
-            "    <true/>\n"
-            "</dict>\n"
-            "</plist>\n"
-        ).arg(xmlEscape(label), xmlEscape(exePath));
-
-        QFile f(path);
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            return false;
-        }
-        f.write(content.toUtf8());
-        f.close();
-
-        // 通知 launchd 加载
-        QProcess::execute("launchctl", {"load", path});
-
-        return QFile::exists(path);
-    }
-#else   // Linux / 其他 Unix
+#elif !defined(Q_OS_MACOS) // Linux / 其他 Unix
     namespace {
 
         QString desktopPath() {

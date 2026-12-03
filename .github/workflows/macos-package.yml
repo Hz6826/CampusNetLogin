@@ -1,0 +1,22 @@
+name: Package macOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install build dependencies
+        run: brew install cmake ninja qtbase qtsvg
+      - name: Build and package Apple Silicon app
+        run: packaging/macos/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CampusNetLogin-macOS-arm64
+          path: build/macos-package/CampusNetLogin-macOS-arm64.dmg
+          if-no-files-found: error
