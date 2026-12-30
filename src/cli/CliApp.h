@@ -59,6 +59,11 @@ private:
                                  const QMessageLogContext &context,
                                  const QString &msg);
 
+    int failPrepare(const QString &error, const QString &helpText = {});
+    int parseArguments(const QStringList &filteredArgs);
+    int loadAndValidateConfig();
+    int acquireDaemonLockIfNeeded();
+
     void runDaemon();
     void runLogin();
     void runLogout();

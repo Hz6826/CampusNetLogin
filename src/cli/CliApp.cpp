@@ -171,10 +171,18 @@ void CliApp::qtMessageHandler(QtMsgType type,
     }
 }
 
-int CliApp::prepare(const QStringList &arguments) {
-    const QStringList filteredArgs = preScanLogFileOption(
-        arguments, m_logFileEnabled, m_logFileOptionPath);
+int CliApp::failPrepare(const QString &error, const QString &helpText) {
+    if (!error.isEmpty()) {
+        writeStderrLine(error);
+    }
+    if (!helpText.isEmpty()) {
+        writeStderrLine(helpText);
+    }
+    m_exitEarly = true;
+    return 1;
+}
 
+int CliApp::parseArguments(const QStringList &filteredArgs) {
     QCommandLineParser parser;
     parser.setApplicationDescription(
         QStringLiteral("%1 (%2) 无头命令行与守护进程\n\n"
@@ -218,10 +226,7 @@ int CliApp::prepare(const QStringList &arguments) {
         QStringLiteral("<daemon|login|logout|status|check>"));
 
     if (!parser.parse(filteredArgs)) {
-        writeStderrLine(parser.errorText());
-        writeStderrLine(parser.helpText());
-        m_exitEarly = true;
-        return 1;
+        return failPrepare(parser.errorText(), parser.helpText());
     }
 
     if (parser.isSet(helpOpt)) {
@@ -240,18 +245,16 @@ int CliApp::prepare(const QStringList &arguments) {
 
     const QStringList positional = parser.positionalArguments();
     if (positional.size() != 1) {
-        writeStderrLine(QStringLiteral("错误：必须指定唯一子命令（daemon、login、logout、status 或 check）"));
-        writeStderrLine(parser.helpText());
-        m_exitEarly = true;
-        return 1;
+        return failPrepare(
+            QStringLiteral("错误：必须指定唯一子命令（daemon、login、logout、status 或 check）"),
+            parser.helpText());
     }
 
     m_command = parseCommand(positional.constFirst());
     if (m_command == Command::None) {
-        writeStderrLine(QStringLiteral("错误：未知子命令 \"%1\"").arg(positional.constFirst()));
-        writeStderrLine(parser.helpText());
-        m_exitEarly = true;
-        return 1;
+        return failPrepare(
+            QStringLiteral("错误：未知子命令 \"%1\"").arg(positional.constFirst()),
+            parser.helpText());
     }
 
     m_explicitConfigPath = parser.value(configOpt);
@@ -260,16 +263,16 @@ int CliApp::prepare(const QStringList &arguments) {
     m_noNotify = parser.isSet(noNotifyOpt);
 
     if (m_forceAutoLogin && m_command != Command::Daemon) {
-        writeStderrLine(QStringLiteral("错误：--force-auto-login 仅适用于 daemon 子命令"));
-        m_exitEarly = true;
-        return 1;
+        return failPrepare(QStringLiteral("错误：--force-auto-login 仅适用于 daemon 子命令"));
     }
     if (m_json && m_command == Command::Daemon) {
-        writeStderrLine(QStringLiteral("错误：--json 不适用于 daemon 子命令"));
-        m_exitEarly = true;
-        return 1;
+        return failPrepare(QStringLiteral("错误：--json 不适用于 daemon 子命令"));
     }
 
+    return 0;
+}
+
+int CliApp::loadAndValidateConfig() {
     bool ok = false;
     QString errMsg;
     m_config = Config::loadFromPath(m_explicitConfigPath,
@@ -278,37 +281,55 @@ int CliApp::prepare(const QStringList &arguments) {
                                     &m_resolvedConfigPath,
                                     /*backupOnCorrupt=*/false);
     if (!ok) {
-        writeStderrLine(QStringLiteral("错误：加载配置失败：%1").arg(errMsg));
-        m_exitEarly = true;
-        return 1;
+        return failPrepare(QStringLiteral("错误：加载配置失败：%1").arg(errMsg));
     }
 
     m_config.applyEnvOverrides();
 
-    if (m_command == Command::Login) {
-        if (m_config.username.trimmed().isEmpty() || m_config.password.isEmpty()) {
-            writeStderrLine(QStringLiteral("错误：缺少用户名或密码，请检查配置文件或 CAMPUSNET_USERNAME/CAMPUSNET_PASSWORD 环境变量"));
-            m_exitEarly = true;
-            return 1;
-        }
-    } else if (m_command == Command::Logout) {
-        if (m_config.username.trimmed().isEmpty()) {
-            writeStderrLine(QStringLiteral("错误：缺少用户名，请检查配置文件或 CAMPUSNET_USERNAME 环境变量"));
-            m_exitEarly = true;
-            return 1;
-        }
+    if (m_command == Command::Login
+        && (m_config.username.trimmed().isEmpty() || m_config.password.isEmpty())) {
+        return failPrepare(
+            QStringLiteral("错误：缺少用户名或密码，请检查配置文件或 CAMPUSNET_USERNAME/CAMPUSNET_PASSWORD 环境变量"));
     }
 
-    if (m_command == Command::Daemon) {
-        const QString lockKey = QStringLiteral("%1-%2-daemon")
-                                    .arg(QString::fromUtf8(AppInfo::Author),
-                                         QString::fromUtf8(AppInfo::Name));
-        m_singleInstance = new SingleInstance(lockKey, this);
-        if (!m_singleInstance->tryLock()) {
-            writeStderrLine(QStringLiteral("错误：已有 campusnetlogin-cli daemon 实例正在运行"));
-            m_exitEarly = true;
-            return 1;
-        }
+    if (m_command == Command::Logout && m_config.username.trimmed().isEmpty()) {
+        return failPrepare(
+            QStringLiteral("错误：缺少用户名，请检查配置文件或 CAMPUSNET_USERNAME 环境变量"));
+    }
+
+    return 0;
+}
+
+int CliApp::acquireDaemonLockIfNeeded() {
+    if (m_command != Command::Daemon) {
+        return 0;
+    }
+
+    const QString lockKey = QStringLiteral("%1-%2-daemon")
+                                .arg(QString::fromUtf8(AppInfo::Author),
+                                     QString::fromUtf8(AppInfo::Name));
+    m_singleInstance = new SingleInstance(lockKey, this);
+    if (!m_singleInstance->tryLock()) {
+        return failPrepare(QStringLiteral("错误：已有 campusnetlogin-cli daemon 实例正在运行"));
+    }
+
+    return 0;
+}
+
+int CliApp::prepare(const QStringList &arguments) {
+    const QStringList filteredArgs = preScanLogFileOption(
+        arguments, m_logFileEnabled, m_logFileOptionPath);
+
+    if (const int rc = parseArguments(filteredArgs); rc != 0 || m_exitEarly) {
+        return rc;
+    }
+
+    if (const int rc = loadAndValidateConfig(); rc != 0) {
+        return rc;
+    }
+
+    if (const int rc = acquireDaemonLockIfNeeded(); rc != 0) {
+        return rc;
     }
 
     if (m_notifier) {
