@@ -4,23 +4,56 @@ Guidance for AI coding agents working in this repository. It summarizes the proj
 
 ## Project overview
 
-**CampusNetLogin** (display name: 校园网络助手) is a Windows desktop client for the Srun-based campus network authentication portal. It logs in/out of the campus network, shows online-session details, polls the connection in the background, and can auto-login and auto-start with the system.
+**CampusNetLogin** (display name: 校园网络助手) is a Qt 6.8+ / C++20 client for the Srun-based campus network authentication portal. It ships:
 
-- Language: C++20
-- UI/network: Qt 6.8+ (`Core`, `Gui`, `Widgets`, `Network`, `Svg`)
-- Build: CMake >= 3.21, Ninja recommended
-- Primary target: Windows 10/11 x64, MinGW toolchain (CI: Qt 6.8.3 + `tools_mingw1310`, GCC 13.1)
-- License: MIT (project), Qt under LGPLv3 (dynamically linked; license texts are shipped in release builds)
-- macOS Apple Silicon has a manual packaging workflow and native login items; Linux support is best-effort; Android is not implemented in this repository
+- `CampusNetLoginCore` (static library): `Qt6::Core` + `Qt6::Network` only — protocol client, crypto, config, single-instance lock, and shared auto-login state machine.
+- `CampusNetLogin` (Qt Widgets GUI): desktop application with online-session details, tray minimization, auto-start, auto-login, version check, portable mode, and external custom themes.
+- `campusnetlogin-cli` (headless CLI & daemon on Linux/Unix): `QCoreApplication`-based CLI and foreground daemon (`daemon`, `login`, `logout`, `status`, `check`) with redacted logging, JSON output, Unix signal handling, and optional `Qt6::DBus` desktop notifications (zero `Qt6::Gui`, `Qt6::Widgets`, `Qt6::Svg`, X11, Wayland, or OpenGL dependencies).
 
-Implemented features: login/logout, connectivity test, online-session info, account storage, tray minimization, auto-start, auto-login, version check, portable mode, external custom themes (light/dark variants, icon/title-bar/border colors).
+Target platforms:
+- Primary desktop release target: Windows 10/11 x64, MinGW toolchain (CI: Qt 6.8.3 + `tools_mingw1310`, GCC 13.1)
+- Linux: full headless CLI/daemon (`systemd` user & system units, Arch split packaging) + desktop GUI
+- macOS Apple Silicon: manual DMG/ZIP packaging workflow and native login items
+- Android: maintained separately in `CampusNetLoginAndroid`
 
-## Build and run
+License: MIT (project), Qt under LGPLv3 (dynamically linked; license texts are shipped in release builds).
+
+## Build and test
+
+CMake options:
+- `BUILD_GUI` (default `ON`): build `CampusNetLogin` desktop GUI
+- `BUILD_HEADLESS` (default `ON` on Linux/Unix, `OFF` on Windows): build `campusnetlogin-cli`
+- `BUILD_TESTS` (default `OFF`): build `Qt6::Test` unit/black-box suites into `${CMAKE_BINARY_DIR}/tests` (never `${CMAKE_BINARY_DIR}/bin`, keeping Windows `release.yml` and `installer.iss` packaging clean)
+
+Linux full build + tests:
 
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPP_VERSION=2.0.0
+cmake -S . -B build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_GUI=ON \
+  -DBUILD_HEADLESS=ON \
+  -DBUILD_TESTS=ON \
+  -DAPP_VERSION=2.0.0
 cmake --build build -j
-./build/bin/CampusNetLogin.exe
+ctest --test-dir build --output-on-failure
+```
+
+GUI-only build (matching Windows release defaults):
+
+```bash
+cmake -S . -B build-gui -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_GUI=ON \
+  -DBUILD_HEADLESS=OFF \
+  -DBUILD_TESTS=OFF
+cmake --build build-gui -j
+```
+
+Arch Linux split package build (`campusnetlogin-cli` + `campusnetlogin`):
+
+```bash
+cd packaging/arch
+makepkg -sf
 ```
 
 Notes:
@@ -28,30 +61,35 @@ Notes:
 - If Qt is not in `PATH`, pass `-DCMAKE_PREFIX_PATH=<Qt>/6.x/mingw_64`.
 - `APP_VERSION` may contain a suffix such as `1.0.0-rc.1`; CMake extracts a numeric version for `project()` and passes the full string into `AppInfo.h`.
 - `windeployqt` runs as a POST_BUILD step on Windows to copy the Qt runtime and plugins into `build/bin`.
-- There is no unit-test target. CI validates compilation via `.github/workflows/build-test.yml`.
-- Do not commit anything under `build/`, `cmake-build-*/`, `dist/`, `portable/`, or `local/`; see `.gitignore`.
+- Do not commit anything under `build/`, `cmake-build-*/`, `dist/`, `portable/`, `local/`, `*.pkg.tar.*`, `packaging/arch/src/`, or `packaging/arch/pkg/`; see `.gitignore`.
 
 ## Repository layout
 
 ```
 src/
-  main.cpp                  QApplication bootstrap, single-instance lock, object wiring
+  main.cpp                  GUI QApplication bootstrap, single-instance lock, object wiring
+  core/
+    AutoLoginController.{h,cpp}  Pure-QObject auto-login state machine (GUI circuit breaker & daemon backoff)
   net/
     SrunClient.{h,cpp}      Async portal client: challenge/auth/logout/query/polling/state
     SrunCrypto.{h,cpp}      HMAC-MD5, Srun-variant XXTEA, custom Base64, SHA1 checksum
     SrunHttpUtils.{h,cpp}   JSON/JSONP parsing, headers, query encoding, log redaction
   config/
-    Config.{h,cpp}          JSON config load/save (atomic), portable-mode detection
+    Config.{h,cpp}          JSON config load/save (atomic), explicit path load, portable mode, env overrides
+  cli/
+    main.cpp                campusnetlogin-cli entry point
+    CliApp.{h,cpp}          Subcommand/option parsing, exit codes, JSON & daily redacted file logging
+    DesktopNotifier.{h,cpp} Non-blocking FreeDesktop D-Bus notification wrapper (replaces_id coalescing)
+    UnixSignalHandler.{h,cpp}  Async-signal-safe socketpair + QSocketNotifier for SIGTERM/SIGINT/SIGHUP
   ui/
-    MainWindow.{h,cpp}      Main window, state machine, tray integration points
+    MainWindow.{h,cpp}      Main window, AutoLoginController wiring, tray integration points
     MainWindowUi.cpp        Widget construction (form, tabs, panels, About page)
     MainWindowConfig.cpp    Config persistence, window geometry, log-expand state
-    MainWindowAuth.cpp      Login/logout slots, auto-login, network events
+    MainWindowAuth.cpp      Login/logout UI slots, AutoLoginController signal handlers, network events
     MainWindowInfo.cpp      Online-info panel formatting
     MainWindowLog.cpp       In-memory/file logging
     MainWindowVersion.cpp   GitHub release version check
-    MainWindowTheme.cpp     Theme scan/apply: QSS (light/dark), manifest metadata,
-                            icon tint, DWM title-bar/border colors, themeId persistence
+    MainWindowTheme.cpp     Theme scan/apply (user AppData + system /usr/share themes), QSS, icon tint, DWM
     TrayController.{h,cpp}  QSystemTrayIcon menu, notifications, blink state
     ThemeUtils.h            Dark/light color-scheme helper
   platform/
@@ -61,6 +99,13 @@ src/
   util/
     SingleInstance.{h,cpp}  QLocalServer-based single-instance guard
   AppInfo.h.in              Configured into <build>/generated/AppInfo.h
+tests/
+  CMakeLists.txt            Qt6::Test targets (output to ${CMAKE_BINARY_DIR}/tests)
+  test_srun_crypto.cpp      SrunCrypto unit tests
+  test_srun_http_utils.cpp  JSON/JSONP parsing and redactSecrets tests
+  test_config.cpp           Config path resolution, explicit path, BOM, .bak, env override tests
+  test_auto_login_controller.cpp  GUI circuit breaker and daemon exponential backoff tests
+  test_cli_and_client.cpp   Mock QTcpServer tests for SrunClient & black-box campusnetlogin-cli tests
 cmake/
   GetGitVersion.cmake       Git hash/branch -> generated/git_version.cmake
   GenerateAppInfo.cmake     Generates AppInfo.h from AppInfo.h.in + git info
@@ -70,6 +115,14 @@ resources/
   icons/{dark,light,...}    UI/tray/app icons
   windows/app.rc            Icon resource (VERSIONINFO is generated by CMake)
 packaging/
+  arch/
+    PKGBUILD                Arch split package (`campusnetlogin-cli` + `campusnetlogin`) via CMake components
+    campusnetlogin.desktop  Desktop entry for GUI package
+  systemd/
+    user/campusnetlogin-cli.service    User-level systemd daemon unit
+    system/campusnetlogin-cli.service  Hardened system-level daemon unit (`/etc/campusnetlogin/config.json`)
+    sysusers.d/campusnetlogin.conf     System user `campusnetlogin`
+    tmpfiles.d/campusnetlogin.conf     `/etc/campusnetlogin` directory (`0750 root campusnetlogin`)
   macos/package.sh          Build and package the Apple Silicon app with Qt
   installer.iss             Inno Setup installer (x64, per-user, uninstall cleanup)
   ChineseSimplified.isl     Inno Setup translation
@@ -86,110 +139,109 @@ themes/
 
 ## Architecture and data flow
 
-### Startup
+### Startup & Targets
 
-`main.cpp` creates `QApplication`, sets organization/application name, acquires the single-instance lock, installs the app icon, then constructs:
-
-```
-SrunClient -> MainWindow -> TrayController
-```
-
-After wiring the second-instance signal, it calls `client.startPolling(window.config().pollTimerIntervalMs)` and shows the window. All network work is asynchronous on the GUI thread; there are no worker threads or shared-state locks.
+- `CampusNetLoginCore` links strictly against `Qt6::Core` and `Qt6::Network`. Keep UI, Widgets, DBus, and platform-specific headers out of `Core`.
+- GUI (`main.cpp`): creates `QApplication`, sets `Hz6826` / `CampusNetLogin`, acquires the `Hz6826-CampusNetLogin` `SingleInstance` lock, constructs `SrunClient -> MainWindow -> TrayController`, starts polling, and shows the window.
+- Headless CLI/Daemon (`src/cli/main.cpp` + `CliApp`): creates `QCoreApplication` with the same `OrganizationName("Hz6826")` and `ApplicationName("CampusNetLogin")`, parses arguments and loads config synchronously before `exec()`, then dispatches async work via `QTimer::singleShot(0, ...)` inside the event loop. All network work is asynchronous; there are no worker threads.
 
 ### SrunClient (network/protocol)
 
 `SrunClient` is a signal-driven state machine around a single `QNetworkAccessManager` (system proxy disabled, transfers time out after 12 s):
 
-- `login(username, password, acId, domain)`
-  1. First `get_challenge` request without an IP: only used to learn the server-side client IP.
-  2. Second `get_challenge` request with that IP: returns the real `token`.
+- `login(username, password, acId, domain)`:
+  1. First `get_challenge` without IP to learn the server-side client IP.
+  2. Second `get_challenge` with that IP to retrieve `token`.
   3. `srun_portal` login request with `hmacMd5(password, token)`, XXTEA-encrypted `info` (`{SRBX1}...`), and SHA1 `chksum`.
   4. Poll `rad_user_info` (3 attempts, 1 s apart) to confirm the session is online.
 - `logout(...)`: sends `action=logout` and the domain-qualified username, then polls until `not_online_error`.
 - `queryOnline(silent)` / `checkInternet()` / periodic polling of `rad_user_info`.
 - Login/logout have an overall watchdog (60 s / 30 s); `cancel()` and `reset()` abort in-flight operation replies and timers.
-- Periodic polling is single-flight; network errors, parse failures and unexpected server responses are counted and only mark the UI offline after 3 consecutive failures, while an explicit `not_online_error` marks it offline immediately. A successful poll resets the counter and backfills the local IP when it is still unknown.
-- The base portal URL defaults to `http://10.6.21.2`; a user override wins over captive-portal detection, and detected redirect origins are adopted only when no override is set.
-- Emits `loginSucceeded/loginFailed/logoutSucceeded/logoutFailed/onlineStatusRefreshed/...` and `logMessage(level, message)` for the UI.
+- Periodic polling is single-flight; network errors, parse failures, and unexpected server responses count toward 3 consecutive failures before marking offline, while an explicit `not_online_error` marks offline immediately.
+- `setEchoToDebug(bool)` (default `true` for GUI, set to `false` by `CliApp`) controls whether `SrunClient::log()` echoes to `qDebug()`.
+- Base portal URL defaults to `http://10.6.21.2` (user override wins over captive-portal detection; detected redirect origins are adopted only when no override is set).
+- `SrunCrypto` mirrors the portal's JavaScript implementation (including the Srun-specific XXTEA MX expression); do not alter it without a captured test vector.
 
-`SrunCrypto` mirrors the portal's JavaScript implementation. In particular, the XXTEA MX expression is the Srun variant, not textbook XXTEA; do not "correct" it without a captured test vector.
+### AutoLoginController (shared state machine)
 
-### MainWindow (UI/state)
+`AutoLoginController` (`src/core/AutoLoginController.{h,cpp}`) owns `OnlineState { Unknown, Offline, Online, Busy }`, credential caching, post-login `checkInternet()` verification (3 s timer), and auto-login retry policy:
 
-`OnlineState { Unknown, Offline, Online, Busy }` is owned by `MainWindow` and mirrored to the tray via `onlineStateChanged`. Login/logout/auto-login set `Busy`; success/failure returns to `Online`/`Offline`.
+- `Policy::GuiCircuitBreaker` (used by `MainWindow`): pauses auto-login after 3 consecutive failures or immediately on `E2901`; manual `autoLogin` toggle resets the counter and retries.
+- `Policy::DaemonBackoff` (used by `campusnetlogin-cli daemon`):
+  - Normal network/portal failures use exponential backoff (`30s -> 60s -> 120s -> 300s` cap) and notify only on the first failure (`shouldNotify == true` once per outage).
+  - Online transition (`loginSucceeded` or `onlineStatusRefreshed(true, ...)`) resets backoff counters immediately.
+  - `E2901` credential error immediately pauses auto-login (`m_e2901Paused = true`), emits a critical notification trigger, and remains paused across external `onlineStatusRefreshed(true, ...)` polls until `SIGHUP` (`resetCircuitBreaker()`), explicit `loginSucceeded`, or daemon restart.
 
-- `MainWindow` is intentionally split by concern across the `MainWindow*.cpp` files listed above. Add declarations to `MainWindow.h` and put implementation in the matching file; add new `.cpp` files to `CMakeLists.txt`.
-- Tabs: 日志 (log), 在线信息 (online info), 设置 (settings), 关于 (about).
-- Auto-login triggers when polling detects offline and the portal is detected, respects a 3-failure cap, and is disabled after a user-initiated logout.
-- Closing follows a configurable `CloseAction` (ask/minimize-to-tray/quit); tray quit calls `m_window->close()` so geometry is persisted.
-- About page contains version-check UI and the log-sensitive toggle (double-click the app icon).
+### Headless CLI, Signals, and D-Bus Notifications
 
-### Themes (UI)
+- **Subcommands**: `daemon`, `login`, `logout`, `status`, `check`.
+- **Options**:
+  - `-c, --config <path>`: explicit config path (`--config` > `CAMPUSNET_CONFIG` > portable/XDG default).
+  - `--force-auto-login`: override `auto.autoLogin = false` in `daemon` mode.
+  - `--log-file [path]`: pre-scanned before `QCommandLineParser` (so `--log-file daemon` does not swallow the subcommand); writes daily rotated redacted logs (`campus-netlogin-cli-YYYYMMDD.log`).
+  - `--json`: valid on `status`, `check`, `login`, `logout`; routes human/diagnostic logs to `stderr` so `stdout` emits strictly valid JSON.
+  - `--no-notify`: disable D-Bus desktop notifications.
+  - **No `--password` / `-p` flag**: CLI password flags are strictly forbidden.
+- **Exit codes**:
+  - `0`: success (`daemon` graceful stop, `login`/`logout` succeeded, `status` online, `check` internet reachable)
+  - `1`: CLI usage error, explicit config error, missing credentials, or `daemon` single-instance conflict
+  - `2`: offline / captive portal detected (`status` `not_online_error`, `check` portal/unreachable)
+  - `3`: network error, timeout, portal rejection, or JSON parse failure
+  - `4`: credential error (`E2901`) during `login`
+- **Single-instance policy**: `daemon` acquires `Hz6826-CampusNetLogin-daemon` so it coexists with GUI `Hz6826-CampusNetLogin`; one-shot subcommands (`login`, `logout`, `status`, `check`) do not lock.
+- **Unix signals** (`UnixSignalHandler`): POSIX `sigaction` writing to a `socketpair` monitored by `QSocketNotifier`. `SIGTERM`/`SIGINT` trigger graceful shutdown; `SIGHUP` in `daemon` reloads config (`backupOnCorrupt = false`), reapplies `CAMPUSNET_*` env overrides, retains previous active config if reload fails, and resets `AutoLoginController` on success.
+- **D-Bus notifications** (`DesktopNotifier`): uses non-blocking `QDBusInterface::asyncCall` on `org.freedesktop.Notifications.Notify`, reusing `replaces_id` to coalesce notifications. Silently degrades to log-only if no session bus or notification daemon is present; one-shot commands flush pending D-Bus calls with a bounded wait before exiting.
 
-Themes are external files, never compiled into Qt resources or the `.qrc`:
+### MainWindow & Themes (UI)
 
-- Directory: `<appDataDir>/themes/<themeId>/`, where `appDataDir` is `%APPDATA%\Hz6826\CampusNetLogin` (installed) or the exe directory (portable). `default` is reserved and restores the native Qt style; the settings combo shows that style's name (e.g. `windows11`).
-- A theme is any subdirectory containing `styles.qss`, `styles-light.qss` or `styles-dark.qss`. `manifest.json` is optional metadata: `name`, `version`, `author`, `updatedAt`, `link`, plus `iconColor` / `titleBarColor` / `borderColor` / `linkColor`, each either one color string or `{ "light", "dark" }`.
-- `MainWindowTheme.cpp` owns scanning (`updateThemeList()`), applying (`applyTheme()`), refresh and opening the theme folder. File lookup prefers `styles-<current scheme>.qss`, then `styles.qss`, then the other scheme; `log_textedit*.qss` follows the same order.
-- `applyTheme()` sets the app stylesheet with relative `url(...)` rewritten to absolute paths (QSS resolves urls against the working directory), applies the log widget's own stylesheet (its inline style wins over the app QSS), re-tints line icons from `iconColor`, and sets DWM caption/text/border colors via `DwmSetWindowAttribute` (Windows 11 only, silently ignored elsewhere).
-- `QStyleHints::colorSchemeChanged` re-applies the active theme; `showEvent()` re-applies the DWM colors because `setWindowFlags()` recreates the native window handle.
-- Log level foreground colors adapt to the log widget's actual background lightness (`MainWindowLog.cpp`), not to the theme.
-- Selection persists in `ui.themeId`; switching also persists via `saveConfigSilently()`.
-- Packaging: `release.yml` copies the repo `themes/` directory into the portable zip next to the exe; `installer.iss` installs it into `%APPDATA%\Hz6826\CampusNetLogin\themes` with `uninsneveruninstall`.
-- Theme authoring details live in `doc/themes.md`; sample themes under `themes/`.
-
-### Tray / single instance / auto-start
-
-- `TrayController` owns the tray menu/icon and notifications, blinks while busy, and calls `MainWindow::onAuthClicked()` for login/logout.
-- On macOS, explicit close-to-menu-bar switches AppKit to accessory mode. Restoring the main window switches back to regular mode. Native window minimization stays separate.
-- `SingleInstance` uses a `QLocalServer` named `<author>-<appName>`; a second process pings the primary and exits, the primary raises its window.
-- `AutoStart` writes the Windows `HKCU\...\Run` value (quoted command) and handles `StartupApproved`; macOS uses `SMAppService` and retires its legacy LaunchAgent after successful registration. Linux writes an XDG `.desktop` entry.
+- `MainWindow` is split across `MainWindow*.cpp` (`Ui`, `Config`, `Auth`, `Info`, `Log`, `Version`, `Theme`). Keep new UI declarations in `MainWindow.h` and implementations in the matching concern file.
+- `MainWindowTheme.cpp` discovers external themes in user AppData (`<appDataDir>/themes`) and system data directories (`/usr/share/Hz6826/CampusNetLogin/themes` on Linux), resolves `styles-<scheme>.qss` / `styles.qss`, tints icons, and applies Windows 11 DWM title-bar/border colors.
+- `TrayController` manages the tray icon, menu, busy blink state, and desktop notifications. On macOS, close-to-menu-bar switches AppKit activation policy to accessory mode.
 
 ### Configuration and logs
 
-`Config` is a JSON object with groups `auth`, `auto`, `ui`, `debug`:
+`Config` (`src/config/Config.{h,cpp}`) is a JSON object with groups `auth`, `auto`, `ui`, `debug`:
 
-- `auth`: username, password (currently plaintext), acId, domain, baseUrlOverride
-- `auto`: autoStart, autoLogin, pollTimerIntervalMs (clamped to 10 s–10 min)
-- `ui`: logExpanded, filterHttpLog, currentTab, closeAction, windowGeometry, expandedWindowHeight, themeId
-- `debug`: logSensitive (hidden; disables log redaction when true)
+- `auth`: `username`, `password` (plaintext), `acId`, `domain`, `baseUrlOverride`
+- `auto`: `autoStart`, `autoLogin`, `pollTimerIntervalMs` (clamped `[10000, 600000]`)
+- `ui`: `logExpanded`, `filterHttpLog`, `currentTab`, `closeAction`, `windowGeometry`, `expandedWindowHeight`, `themeId`
+- `debug`: `logSensitive` (hidden; disables log redaction when `true`)
 
-Storage locations:
+Path resolution & overrides:
+- `Config::resolveFilePath(explicitPath)`: `--config` > `CAMPUSNET_CONFIG` > portable (`<exe dir>/config.json` or `portable.flag`) > `QStandardPaths::AppDataLocation` (`~/.local/share/Hz6826/CampusNetLogin/config.json` on Linux, `%APPDATA%\Hz6826\CampusNetLogin\config.json` on Windows, `~/Library/Application Support/Hz6826/CampusNetLogin/config.json` on macOS).
+- `Config::loadFromPath(..., backupOnCorrupt)`: explicit paths fail with an error if missing/unreadable/malformed and NEVER create `.bak` backups; `campusnetlogin-cli` always passes `backupOnCorrupt = false`.
+- `Config::applyEnvOverrides()`: applies `CAMPUSNET_USERNAME`, `CAMPUSNET_PASSWORD`, `CAMPUSNET_DOMAIN`, `CAMPUSNET_AC_ID`, `CAMPUSNET_BASE_URL` in memory only; `campusnetlogin-cli` never calls `Config::save()`.
 
-- macOS application data: `~/Library/Application Support/Hz6826/CampusNetLogin/` for config, logs and themes.
-- Windows installed mode: `%APPDATA%\Hz6826\CampusNetLogin\config.json`, logs in `...\logs\campus-netlogin-YYYYMMDD.log`
-- Portable mode: if `<exe dir>/config.json` or `<exe dir>/portable.flag` exists, config/logs live next to the executable
-- Config saves use `QSaveFile`; a corrupted file is renamed to `config.json.bak` before defaults are used
+### Packaging & systemd deployment
+
+- CMake install rules (on `UNIX AND NOT APPLE`) define `cli` and `gui` components via `GNUInstallDirs`:
+  - `cli`: `campusnetlogin-cli`, `packaging/systemd/user/campusnetlogin-cli.service`, `packaging/systemd/system/campusnetlogin-cli.service`, `packaging/systemd/sysusers.d/campusnetlogin.conf`, `packaging/systemd/tmpfiles.d/campusnetlogin.conf`, `LICENSE`.
+  - `gui`: `CampusNetLogin`, `campusnetlogin` symlink, `packaging/arch/campusnetlogin.desktop`, hicolor icons, `themes/`, `LICENSE`.
+- System-level unit runs hardened as unprivileged user `campusnetlogin` (`ReadOnlyPaths=/etc/campusnetlogin`, `LogsDirectory=campusnetlogin` -> `/var/log/campusnetlogin`), reading `/etc/campusnetlogin/config.json` (`chown campusnetlogin:campusnetlogin` + `chmod 0600`, or `chown root:campusnetlogin` + `chmod 0640`).
 
 ## Security and logging rules
 
 - **Never log** portal tokens, `hmd5`, `chksum`, `{SRBX1}` blobs, passwords, or full authentication URLs. Route log text through `SrunHttpUtils::redactSecrets` / `SrunClient::maskIfNeeded`.
-- `logSensitive` is a debug-only escape hatch; it deliberately writes sensitive data to logs. Do not enable it by default or mention it in user-facing UI.
+- **Never add** `--password` or `-p` flags to `campusnetlogin-cli`.
+- `logSensitive` is a debug-only escape hatch; do not enable it by default or expose it in standard UI.
 - Do not add secrets, tokens, or personal data to the repository. `config.json`, `portable.flag`, and `logs/` are git-ignored.
-- Known limitations (accepted for now): portal traffic is HTTP; the account password is stored in plaintext in the config file. Do not weaken these further without explicit approval.
-- Keep license files under `packaging/LICENSES/`; release CI copies them into `build/bin/LICENSES` and into the portable/installer packages.
+- Keep license files under `packaging/LICENSES/`; release CI copies them into `build/bin/LICENSES` and into portable/installer packages.
 
 ## Coding conventions
 
 - C++20, Qt naming/style, 4-space indentation, UTF-8 files (no BOM expected).
 - User-visible strings and code comments are Chinese; keep new text consistent with the existing tone. Identifiers and commit subjects are English.
 - Prefer `QStringLiteral`, `QLatin1Char`, `QLatin1String`, `QNetworkRequest`, Qt containers, and existing helpers over ad-hoc code.
-- Use signals/slots and lambdas with a `this` context. Never block the GUI thread; network calls are asynchronous.
+- Use signals/slots and lambdas with a `this` context. Never block the main/event-loop thread; network calls and D-Bus notifications are asynchronous.
 - `QNetworkReply` lifetime: read data/headers/status first, then `deleteLater()`. Use `QPointer` when a reply/callback may outlive the current step.
-- Do not use exceptions for control flow; report failures through signals/log levels.
+- Do not use exceptions for control flow; report failures through signals/log levels or exit codes.
 - Do not reorder or rename config JSON keys without a migration/backward-compatibility plan.
 - `CMakeLists.txt` is the single source of truth for compiled sources; generated headers/resources must stay in the build directory.
 
 ## Build, CI, and release
 
-- `build-test.yml`: runs on pull requests to `main` and `workflow_dispatch`; configures with Qt 6.8.3 + MinGW and builds Release.
-- `release.yml`: runs on tags matching `v[0-9]*` or manual dispatch. It validates the version as semver, builds, copies Qt/third-party license texts, copies the external `themes/` directory into the portable package (`themes/` next to the exe; the installer puts it in `%APPDATA%\Hz6826\CampusNetLogin\themes`), creates the portable zip (`CampusNetLogin-Portable-<version>.zip`), builds the Inno Setup installer, and publishes a GitHub release. Pre-release tags (semver `-prerelease`) are marked as such.
-- Version selection: tag `vX.Y.Z` or the `version` input; `-DAPP_VERSION` is passed to CMake, `AppVersion` to Inno Setup, and the version is embedded in `AppInfo.h` and the Windows VERSIONINFO resource.
+- `build-test.yml`: runs on pull requests to `main` and `workflow_dispatch`; configures with Qt 6.8.3 + MinGW (`BUILD_HEADLESS=OFF` default on Windows) and builds Release.
+- `release.yml`: runs on tags matching `v[0-9]*` or manual dispatch. Validates semver, builds Release (`build/bin` must stay free of CLI/test binaries on Windows), copies Qt/third-party license texts and `themes/`, creates portable zip and Inno Setup installer, and publishes a GitHub release.
+- `macos-package.yml` / `packaging/macos/package.sh`: manual Apple Silicon DMG/ZIP packaging.
 - Commit subjects follow the existing style: `fix(scope): ...`, `feat(scope): ...`, `build: ...`, `ci: ...`, `doc: ...`.
-- For UI/behavior changes, update `README.md` when the change affects users; keep `AGENTS.md` updated for architectural changes.
-
-## Current gaps / work in progress
-
-- No unit/integration tests are checked in. If you add tests, wire them into CMake and CI explicitly (the current workflows only build).
-- The macOS workflow produces a macOS 26+ Apple Silicon DMG with an ad-hoc signature. The local packaging script accepts `--zip` for a ZIP instead. Automated public release is Windows-only. Linux support is best-effort.
-- The main window remains fairly large despite being split across files; prefer extracting new panels/controllers rather than growing `MainWindow` further.
+- Update `README.md` for user-facing changes and `AGENTS.md` for architectural/build changes.

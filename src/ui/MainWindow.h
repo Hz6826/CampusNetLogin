@@ -8,6 +8,7 @@
 #include <QNetworkAccessManager>
 
 #include "config/Config.h"
+#include "core/AutoLoginController.h"
 
 class SrunClient;
 class QLineEdit;
@@ -21,8 +22,6 @@ class QVBoxLayout;
 class QTimer;
 class QTabWidget;
 class QComboBox;
-
-enum class OnlineState : int { Unknown, Offline, Online, Busy };
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -54,16 +53,16 @@ private slots:
 
     void onStageChanged(const QString &stage);
     void onLogMessage(const QString &level, const QString &msg);
-    void onLoginSucceeded(const QJsonObject &info);
-    void onLoginFailed(const QString &msg, const QJsonObject &raw);
-    void onLogoutSucceeded(const QJsonObject &info);
-    void onLogoutFailed(const QString &msg, const QJsonObject &raw);
-    void onInternetReachable();
-    void onInternetUnreachable(const QString &reason);
-    void onOnlineStatusRefreshed(bool online, const QJsonObject &info);
+    void onControllerLoginSucceeded(const QJsonObject &info);
+    void onControllerLoginFailed(const QString &msg,
+                                 bool wasAuto,
+                                 bool isE2901,
+                                 bool circuitBroken,
+                                 bool shouldNotify);
+    void onControllerLogoutSucceeded(const QJsonObject &info);
+    void onControllerLogoutFailed(const QString &msg, const QJsonObject &raw);
     void onAutoLoginToggled(bool on);
     void onAutoStartToggled(bool on);
-    void onCaptivePortalDetected(const QString &newBaseUrl);
     void onPollTimerApplyBtnClicked();
 
 private:
@@ -110,8 +109,7 @@ private:
 
     // ---------- 认证/自动登录（MainWindowAuth.cpp） ----------
     void connectSignals();
-    void triggerAutoLogin();
-    bool shouldAttemptAutoLogin();
+    void syncCredentialsToController();
 
     enum class AutoLoginLogoutChoice {
         None,
@@ -153,18 +151,15 @@ private:
 
     // 成员
     SrunClient *m_client = nullptr;
+    AutoLoginController *m_controller = nullptr;
     Config m_config;
-    QTimer *m_postLoginTimer = nullptr;
     QFile m_logFile;
     QDate m_logFileDate;
     bool m_lastDarkTheme = true;
     OnlineState m_onlineState = OnlineState::Unknown;
     bool m_forceQuit = false;
-    bool m_pendingAutoLogin = false;
     int m_expandedWindowHeight = -1;
     bool m_firstShowDone = false;
-    int m_autoLoginFailedTrials = 0;
-    bool m_autoLoginMissingCredsNoted = false;
     bool m_disableAutoLoginUntilRestart = false;
     AutoLoginLogoutChoice m_pendingAutoLoginLogoutChoice = AutoLoginLogoutChoice::None;
 
@@ -238,8 +233,6 @@ private:
         kAuthFormHeight + kOpBtnRowHeight + kStatusRowHeight + kDetailTabMinHeight;
     static constexpr int kWindowMaxWidth     = 500;
     static constexpr int kWindowMaxHeight    = kWindowMinHeight + 200;
-
-    static constexpr int kMaxAutoLoginFailNotifyCount = 3;
 
 signals:
     void onlineStateChanged(OnlineState state);

@@ -47,6 +47,19 @@ struct Config {
     // 从磁盘加载；文件不存在或损坏时返回默认值
     static Config load();
 
+    // 解析配置文件路径：explicitPath > CAMPUSNET_CONFIG > filePath()
+    static QString resolveFilePath(const QString &explicitPath = QString());
+
+    // 从指定路径（或环境变量/默认路径）加载配置
+    static Config loadFromPath(const QString &explicitPath,
+                               bool *ok = nullptr,
+                               QString *errorMessage = nullptr,
+                               QString *resolvedPath = nullptr,
+                               bool backupOnCorrupt = true);
+
+    // 运行时环境变量覆盖（仅内存生效，不写回磁盘）
+    void applyEnvOverrides();
+
     // 保存到磁盘；成功返回 true
     [[nodiscard]] bool save() const;
 

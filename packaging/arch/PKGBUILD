@@ -1,0 +1,45 @@
+# Maintainer: Hz6826 <hz_2007@qq.com>
+
+pkgbase=campusnetlogin
+pkgname=('campusnetlogin-cli' 'campusnetlogin')
+pkgver=2.0.0
+pkgrel=2
+pkgdesc="校园网络助手 (Qt6 campus network login client)"
+arch=('x86_64')
+url="https://github.com/Hz6826/CampusNetLogin"
+license=('MIT')
+makedepends=('cmake' 'ninja' 'git' 'qt6-base' 'qt6-svg')
+
+_repo_root="${startdir}/../.."
+
+build() {
+    cmake -S "${_repo_root}" \
+        -B "${srcdir}/build" \
+        -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DAPP_VERSION="${pkgver}" \
+        -DBUILD_GUI=ON \
+        -DBUILD_HEADLESS=ON \
+        -DBUILD_TESTS=ON
+    cmake --build "${srcdir}/build"
+}
+
+check() {
+    ctest --test-dir "${srcdir}/build" --output-on-failure
+}
+
+package_campusnetlogin-cli() {
+    pkgdesc="校园网络助手 headless CLI and daemon (Qt6)"
+    depends=('qt6-base')
+
+    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component cli
+}
+
+package_campusnetlogin() {
+    pkgdesc="校园网络助手 (Qt6 campus network login client)"
+    depends=('campusnetlogin-cli' 'qt6-svg')
+    optdepends=('qt6-wayland: native Wayland display support')
+
+    DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --component gui
+}
