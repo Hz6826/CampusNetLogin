@@ -4,7 +4,7 @@
 
 # <img src="resources/icons/app/full-icon-half.png" alt="校园网络助手" />
 
-### 基于 Qt 的校园网鉴权桌面客户端
+### 基于 Qt 的校园网鉴权桌面客户端与无头守护进程
 
 [![GitHub License](https://img.shields.io/github/license/Hz6826/CampusNetLogin)](LICENSE)
 [![GitHub Issues](https://img.shields.io/github/issues/Hz6826/CampusNetLogin)](https://github.com/Hz6826/CampusNetLogin/issues)
@@ -27,24 +27,24 @@
 [![Release Date](https://img.shields.io/github/release-date/Hz6826/CampusNetLogin)](https://github.com/Hz6826/CampusNetLogin/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Hz6826/CampusNetLogin/total?logo=github)](https://github.com/Hz6826/CampusNetLogin/releases)
 [![Downloads Latest](https://img.shields.io/github/downloads/Hz6826/CampusNetLogin/latest/total)](https://github.com/Hz6826/CampusNetLogin/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-Windows-blue?logo=windows)](https://github.com/Hz6826/CampusNetLogin/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)](https://github.com/Hz6826/CampusNetLogin/releases/latest)
 
 </div>
 
-请在 [Releases](https://github.com/Hz6826/CampusNetLogin/releases) 界面获取最新版本。其中可执行程序为 **Inno Setup** 打包的安装版，名称包含 `Portable` 的压缩包（`CampusNetLogin-Portable-<版本>.zip`）为便携版。
+Windows 用户请在 [Releases](https://github.com/Hz6826/CampusNetLogin/releases) 界面获取最新版本。其中可执行程序为 **Inno Setup** 打包的安装版，名称包含 `Portable` 的压缩包（`CampusNetLogin-Portable-<版本>.zip`）为便携版。Linux 用户可使用 `campusnetlogin-cli` 无头命令行/守护进程或桌面 GUI（见下方 [Linux（GUI 与无头 CLI / Daemon）](#linuxgui-与无头-cli--daemon)）。
 
 > 想要在 Android 体验相同功能吗？欢迎访问 [CampusNetLoginAndroid](https://github.com/Hz6826/CampusNetLoginAndroid)。
 
 > [!IMPORTANT]
-> 如果要使用开机自启功能，建议使用安装版！
+> 如果要在 Windows 上使用开机自启功能，建议使用安装版！
 
 > [!NOTE]
-> 两个版本的程序本体相同。便携模式判定：主程序同目录下存在 `config.json` 或 `portable.flag` 时，按便携版运行——读取同目录的 `config.json`，日志写到同目录的 `./logs/` 下。安装版则使用 `%APPDATA%\Hz6826\CampusNetLogin\config.json`，日志在同目录的 `logs\` 下。
+> Windows 两个版本的程序本体相同。便携模式判定：主程序同目录下存在 `config.json` 或 `portable.flag` 时，按便携版运行——读取同目录的 `config.json`，日志写到同目录的 `./logs/` 下。安装版则使用 `%APPDATA%\Hz6826\CampusNetLogin\config.json`，日志在同目录的 `logs\` 下。Linux 默认配置位于 `~/.local/share/Hz6826/CampusNetLogin/config.json`。
 
 > [!WARNING]
 > **安全说明**
-> - 配置文件里的密码目前以**明文**保存（安装版在 `%APPDATA%\Hz6826\CampusNetLogin\config.json`，便携版在主程序同目录）。请勿分享 `config.json`，也尽量不要把便携版放在公共或共享目录中。
-> - 日志默认对 `token`、`password`、`chksum` 等敏感字段脱敏。在“关于”页双击应用图标可以关闭脱敏（状态会保存到配置，再次双击恢复）；关闭后日志会包含明文敏感信息，请勿随意分享日志文件。
+> - 配置文件里的密码目前以**明文**保存（Windows 安装版在 `%APPDATA%\Hz6826\CampusNetLogin\config.json`，Linux 默认在 `~/.local/share/Hz6826/CampusNetLogin/config.json`，便携版在主程序同目录）。请勿分享 `config.json`，也尽量不要把便携版放在公共或共享目录中；系统级服务配置 `/etc/campusnetlogin/config.json` 请务必设置 `0600` 或 `0640` 权限。
+> - 日志默认对 `token`、`password`、`hmd5`、`chksum`、`{SRBX1}` 等敏感字段脱敏。在 GUI“关于”页双击应用图标可以关闭脱敏（状态会保存到配置，再次双击恢复）；关闭后日志会包含明文敏感信息，请勿随意分享日志文件。
 
 ## 功能列表
 
@@ -52,21 +52,168 @@
 - :memo: 进行中
 - :x: 近期无计划实现
 
-| 功能             | 实现情况                  |
-|----------------|-----------------------|
-| 登录/注销          | :white_check_mark:    |
-| 测试连接           | :white_check_mark:    |
-| 获取在线信息         | :white_check_mark:    |
-| 账户存储           | :white_check_mark:    |
-| 托盘最小化          | :white_check_mark:    |
-| 开机自启           | :white_check_mark:    |
-| 自动登录           | :white_check_mark:    |
-| 自动检查版本         | :white_check_mark:    |
-| 自定义主题          | :white_check_mark:    |
-| macOS/Linux 支持 | :memo:                |
-| Android 支持     | :white_check_mark: ^1 |
+| 功能                   | 实现情况                  |
+|----------------------|-----------------------|
+| 登录/注销                | :white_check_mark:    |
+| 测试连接                 | :white_check_mark:    |
+| 获取在线信息               | :white_check_mark:    |
+| 账户存储                 | :white_check_mark:    |
+| 托盘最小化                | :white_check_mark:    |
+| 开机自启                 | :white_check_mark:    |
+| 自动登录                 | :white_check_mark:    |
+| 自动检查版本               | :white_check_mark:    |
+| 自定义主题                | :white_check_mark:    |
+| Linux 无头 CLI / Daemon | :white_check_mark:    |
+| macOS / Linux 桌面支持   | :memo:                |
+| Android 支持           | :white_check_mark: ^1 |
 
 ^1: Android 客户端（Kotlin + Miuix）已独立维护：[CampusNetLoginAndroid](https://github.com/Hz6826/CampusNetLoginAndroid)，支持 Android 8.0 及以上版本。
+
+## Linux（GUI 与无头 CLI / Daemon）
+
+项目在 Linux 上拆分为共享静态核心库 `CampusNetLoginCore`（仅依赖 `Qt6::Core` 与 `Qt6::Network`）、无头命令行与守护进程 `campusnetlogin-cli`（仅依赖 `Qt6::Core`、`Qt6::Network` 与可选的 `Qt6::DBus`，零 GUI / X11 / Wayland / OpenGL 依赖）以及桌面端 `CampusNetLogin`。
+
+### Arch Linux 拆分包构建与安装
+
+`packaging/arch/PKGBUILD` 提供两个拆分包：
+
+- `campusnetlogin-cli`：仅依赖 `qt6-base`，安装 `/usr/bin/campusnetlogin-cli`、用户级与系统级 `systemd` 单元、`sysusers.d` 与 `tmpfiles.d` 配置。
+- `campusnetlogin`：桌面 GUI 客户端，依赖 `campusnetlogin-cli` 与 `qt6-svg`（可选 `qt6-wayland`），安装 `/usr/bin/CampusNetLogin`、`/usr/bin/campusnetlogin` 符号链接、桌面入口、图标与内置主题。
+
+构建并安装本地拆分包：
+
+```bash
+cd packaging/arch
+makepkg -si
+```
+
+### 从源码构建与单元测试
+
+CMake 提供以下构建开关：
+
+- `BUILD_GUI`（默认 `ON`）：构建 `CampusNetLogin` 桌面应用
+- `BUILD_HEADLESS`（Linux/Unix 默认 `ON`，Windows 默认 `OFF`）：构建 `campusnetlogin-cli`
+- `BUILD_TESTS`（默认 `OFF`）：构建基于 `Qt6::Test` 的单元测试
+
+```bash
+cmake -S . -B build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_GUI=ON \
+  -DBUILD_HEADLESS=ON \
+  -DBUILD_TESTS=ON
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+若仅需在无头服务器环境编译 CLI/Daemon，可关闭 GUI：
+
+```bash
+cmake -S . -B build-cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=OFF -DBUILD_HEADLESS=ON
+cmake --build build-cli -j
+```
+
+### `campusnetlogin-cli` 用法
+
+```text
+campusnetlogin-cli <daemon|login|logout|status|check> [选项]
+```
+
+**子命令**：
+
+| 子命令 | 说明 |
+|---|---|
+| `daemon` | 前台持续运行（适用于 `systemd` / `journald`），定时轮询在线状态并在掉线检测到门户时自动重连 |
+| `login` | 执行一次登录并退出 |
+| `logout` | 执行一次注销并退出 |
+| `status` | 查询当前在线状态与会话信息 |
+| `check` | 探测外网连通性与强制门户重定向 |
+
+**常用选项**：
+
+- `-c, --config <path>`：指定配置文件路径（优先级：`--config` > `CAMPUSNET_CONFIG` > 便携模式 / XDG 默认路径 `~/.local/share/Hz6826/CampusNetLogin/config.json`）。显式指定的配置文件不存在或 JSON 无效时会直接报错退出，不会覆盖或重命名原文件。
+- `--force-auto-login`：仅用于 `daemon`，忽略配置中的 `auto.autoLogin = false` 强制启用自动登录。
+- `--log-file [path]`：将脱敏日志同步写入按日轮转的文件（支持传目录或文件路径；省略路径时默认写入配置目录或数据目录下的 `logs/campus-netlogin-cli-YYYYMMDD.log`）。
+- `--json`：以 JSON 格式输出 `status`、`check`、`login` 或 `logout` 结果到 `stdout`（此时所有人类可读诊断日志改输出至 `stderr`）。
+- `--no-notify`：禁用 FreeDesktop D-Bus 桌面通知。
+- `-h, --help` / `-v, --version`：显示帮助或版本信息。
+
+> [!IMPORTANT]
+> 出于命令行历史与进程列表安全考虑，`campusnetlogin-cli` **不提供 `--password` / `-p` 明文密码选项**。请通过 `config.json` 或环境变量 `CAMPUSNET_PASSWORD` 提供凭据。
+
+**运行时环境变量覆盖**（仅在内存中生效，绝不写回 `config.json`）：
+
+| 环境变量 | 作用 |
+|---|---|
+| `CAMPUSNET_CONFIG` | 指定配置文件路径（低于 `--config`） |
+| `CAMPUSNET_USERNAME` | 覆盖用户名 |
+| `CAMPUSNET_PASSWORD` | 覆盖密码 |
+| `CAMPUSNET_DOMAIN` | 覆盖认证域（如 `@stu`，允许空串） |
+| `CAMPUSNET_AC_ID` | 覆盖 `acId` |
+| `CAMPUSNET_BASE_URL` | 覆盖认证服务器基础 URL（设为空串可恢复默认） |
+
+**退出码语义**：
+
+| 退出码 | 含义 |
+|---|---|
+| `0` | 成功（`daemon` 优雅退出、`login`/`logout` 成功、`status` 在线、`check` 外网可达） |
+| `1` | 命令行参数错误、显式配置文件错误、凭据缺失或 `daemon` 单实例冲突 |
+| `2` | 离线或检测到强制门户（`status` 返回 `not_online_error`，或 `check` 未连通外网） |
+| `3` | 网络错误、请求超时、门户拒绝或响应 JSON 解析失败 |
+| `4` | `login` 遭遇凭据错误（`E2901`） |
+
+**信号、守护进程与桌面通知**：
+
+- `daemon` 使用独立锁 `Hz6826-CampusNetLogin-daemon`，不会与桌面 GUI（`Hz6826-CampusNetLogin`）冲突；一次性子命令（`login`/`logout`/`status`/`check`）不加锁。
+- `daemon` 在常规网络/门户失败时按 `30s -> 60s -> 120s -> 300s` 指数退避重试，一旦在线或登录成功立即重置；遇到 `E2901` 凭据错误时立即暂停自动登录，直到收到 `SIGHUP` 重载或重启服务。
+- `SIGTERM` / `SIGINT` 触发优雅退出；`SIGHUP` 重新加载配置（重新应用环境变量覆盖）并重置熔断与退避状态。
+- 在桌面会话中可通过 FreeDesktop D-Bus（`org.freedesktop.Notifications`，兼容 `mako`/`dunst`/`swaync`/GNOME/KDE）发送关键事件通知，并通过 `replaces_id` 合并提示避免退避重试期间刷屏；无 D-Bus 会话或无通知服务时自动静默降级为仅记录日志。
+
+### systemd 部署指南
+
+#### 1. 用户级服务（推荐桌面环境使用）
+
+用户级单元默认读取 `~/.local/share/Hz6826/CampusNetLogin/config.json`，支持 D-Bus 桌面通知与 `SIGHUP` 热重载：
+
+```bash
+# 若已启用 GUI 桌面自启，建议先禁用以避免重复守护
+mv ~/.config/autostart/CampusNetLogin.desktop ~/.config/autostart/CampusNetLogin.desktop.bak 2>/dev/null || true
+
+systemctl --user daemon-reload
+systemctl --user enable --now campusnetlogin-cli.service
+systemctl --user status campusnetlogin-cli.service
+journalctl --user -u campusnetlogin-cli.service -f
+
+# 修改 config.json 后热重载配置并重置退避/E2901 熔断
+systemctl --user reload campusnetlogin-cli.service
+```
+
+#### 2. 系统级服务（无头服务器 / 开机后台认证）
+
+系统级单元以非特权用户 `campusnetlogin` 运行（由 `sysusers.d` 创建用户、`tmpfiles.d` 创建 `/etc/campusnetlogin`，并由 `LogsDirectory=campusnetlogin` 管理 `/var/log/campusnetlogin`），默认使用 `--config /etc/campusnetlogin/config.json --no-notify`：
+
+```bash
+sudo systemd-sysusers
+sudo systemd-tmpfiles --create
+
+# 准备配置文件（至少包含 auth.username 与 auth.password）
+sudo install -d -m 0750 -o root -g campusnetlogin /etc/campusnetlogin
+sudo cp ~/.local/share/Hz6826/CampusNetLogin/config.json /etc/campusnetlogin/config.json
+sudo chown campusnetlogin:campusnetlogin /etc/campusnetlogin/config.json
+sudo chmod 0600 /etc/campusnetlogin/config.json
+# 或者保持 root 属主并授予 campusnetlogin 组只读权限：
+# sudo chown root:campusnetlogin /etc/campusnetlogin/config.json
+# sudo chmod 0640 /etc/campusnetlogin/config.json
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now campusnetlogin-cli.service
+sudo systemctl status campusnetlogin-cli.service
+sudo journalctl -u campusnetlogin-cli.service -f
+
+# 更新配置后重载
+sudo systemctl reload campusnetlogin-cli.service
+```
+
+如需系统级服务额外将日志落盘至 `/var/log/campusnetlogin`，可通过 `sudo systemctl edit campusnetlogin-cli.service` 覆盖 `ExecStart` 并附加 `--log-file /var/log/campusnetlogin`。
 
 ## macOS（Apple Silicon）
 
@@ -89,8 +236,9 @@ packaging/macos/package.sh
 
 设置 → 外观 → 主题 可以切换主题。主题放在主题目录下，一个子文件夹即一套主题；可以分别提供浅色/深色样式，跟随系统明暗自动切换，`default` 表示恢复系统原生样式。
 
-- 安装版主题目录：`%APPDATA%\Hz6826\CampusNetLogin\themes`
-- 便携版主题目录：主程序同目录 `themes`
+- Windows 安装版主题目录：`%APPDATA%\Hz6826\CampusNetLogin\themes`
+- Windows 便携版主题目录：主程序同目录 `themes`
+- Linux 主题目录：`~/.local/share/Hz6826/CampusNetLogin/themes` 与系统目录 `/usr/share/Hz6826/CampusNetLogin/themes`
 - 内置示例：蓝调（`blue`）、樱花（`sakura`）、赛博（`cyber`）、矩阵（`matrix`），均带明暗两套
 - 便携版 zip 与安装包都会附带这些示例主题：便携版在 exe 同目录的 `themes/`，安装版装到上面的 AppData 目录
 

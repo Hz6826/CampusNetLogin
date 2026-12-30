@@ -1,0 +1,22 @@
+[Unit]
+Description=CampusNetLogin Headless Daemon (System)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=campusnetlogin
+Group=campusnetlogin
+ExecStart=/usr/bin/campusnetlogin-cli daemon --config /etc/campusnetlogin/config.json --no-notify
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/etc/campusnetlogin
+LogsDirectory=campusnetlogin
+
+[Install]
+WantedBy=multi-user.target

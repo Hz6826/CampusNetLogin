@@ -36,6 +36,8 @@ MainWindow::MainWindow(SrunClient *client, QWidget *parent)
     , m_client(client) {
     m_config = Config::load();
     m_client->setLogSensitive(m_config.logSensitive);
+    m_controller = new AutoLoginController(
+        m_client, AutoLoginController::Policy::GuiCircuitBreaker, this);
 
     // 记录原生样式名（default 主题恢复它），需在任何 QSS 生效前取
     m_defaultStyleName = QApplication::style()->name();
@@ -44,10 +46,9 @@ MainWindow::MainWindow(SrunClient *client, QWidget *parent)
     m_lastDarkTheme = Theme::isDark();
     buildUi();
     loadConfigToUi();
+    syncCredentialsToController();
+    m_controller->setAutoLoginEnabled(m_config.autoLogin);
     updateUiForState();
-
-    m_postLoginTimer = new QTimer(this);
-    m_postLoginTimer->setSingleShot(true);
 
     connectSignals();
 #ifdef Q_OS_MACOS
@@ -241,9 +242,6 @@ const Config &MainWindow::config() const {
 }
 
 void MainWindow::setOnlineState(OnlineState s) {
-    // 浏览器等方式上线不会走到 onLoginSucceeded。进入在线就结束这一轮失败计数。
-    if (s == OnlineState::Online && m_onlineState != OnlineState::Online)
-        m_autoLoginFailedTrials = 0;
     m_onlineState = s;
     updateUiForState();
     emit onlineStateChanged(s);
@@ -301,9 +299,14 @@ void MainWindow::updateUiForState() {
 }
 
 void MainWindow::connectSignals() {
-    connect(m_postLoginTimer, &QTimer::timeout, this, [this] {
-        m_client->checkInternet();
-    });
+    connect(m_usernameEdit, &QLineEdit::textChanged,
+            this, &MainWindow::syncCredentialsToController);
+    connect(m_passwordEdit, &QLineEdit::textChanged,
+            this, &MainWindow::syncCredentialsToController);
+    connect(m_acIdEdit, &QLineEdit::textChanged,
+            this, &MainWindow::syncCredentialsToController);
+    connect(m_domainEdit, &QLineEdit::textChanged,
+            this, &MainWindow::syncCredentialsToController);
 
     connect(m_toggleLogBtn, &QToolButton::clicked,
             this, &MainWindow::onToggleLogClicked);
@@ -352,20 +355,23 @@ void MainWindow::connectSignals() {
             this, &MainWindow::onLogMessage);
     connect(m_client, &SrunClient::stageChanged,
             this, &MainWindow::onStageChanged);
-    connect(m_client, &SrunClient::loginSucceeded,
-            this, &MainWindow::onLoginSucceeded);
-    connect(m_client, &SrunClient::loginFailed,
-            this, &MainWindow::onLoginFailed);
-    connect(m_client, &SrunClient::logoutSucceeded,
-            this, &MainWindow::onLogoutSucceeded);
-    connect(m_client, &SrunClient::logoutFailed,
-            this, &MainWindow::onLogoutFailed);
-    connect(m_client, &SrunClient::onlineStatusRefreshed,
-            this, &MainWindow::onOnlineStatusRefreshed);
-    connect(m_client, &SrunClient::internetReachable,
-            this, &MainWindow::onInternetReachable);
-    connect(m_client, &SrunClient::internetUnreachable,
-            this, &MainWindow::onInternetUnreachable);
-    connect(m_client, &SrunClient::captivePortalDetected,
-            this, &MainWindow::onCaptivePortalDetected);
+
+    connect(m_controller, &AutoLoginController::logMessage,
+            this, &MainWindow::onLogMessage);
+    connect(m_controller, &AutoLoginController::statusTextChanged,
+            this, &MainWindow::onStageChanged);
+    connect(m_controller, &AutoLoginController::onlineStateChanged,
+            this, &MainWindow::setOnlineState);
+    connect(m_controller, &AutoLoginController::onlineInfoUpdated,
+            this, &MainWindow::applyOnlineInfo);
+    connect(m_controller, &AutoLoginController::onlineInfoCleared,
+            this, &MainWindow::clearOnlineInfoPanel);
+    connect(m_controller, &AutoLoginController::loginSucceeded,
+            this, &MainWindow::onControllerLoginSucceeded);
+    connect(m_controller, &AutoLoginController::loginFailed,
+            this, &MainWindow::onControllerLoginFailed);
+    connect(m_controller, &AutoLoginController::logoutSucceeded,
+            this, &MainWindow::onControllerLogoutSucceeded);
+    connect(m_controller, &AutoLoginController::logoutFailed,
+            this, &MainWindow::onControllerLogoutFailed);
 }

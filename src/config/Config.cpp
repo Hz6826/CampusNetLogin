@@ -16,6 +16,7 @@
 #include <QSaveFile>
 
 #include <algorithm>   // std::clamp
+#include <functional>
 
 namespace {
 
@@ -79,17 +80,49 @@ QString Config::filePath() {
     return dir + "/config.json";
 }
 
-Config Config::load() {
-    const QString path = filePath();
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        // 文件存在但打不开也要提示，纯路径不存在则安静返回默认值
-        if (QFile::exists(path)) {
-            qWarning() << "无法读取配置文件:" << path
-                       << "错误:" << file.errorString();
+QString Config::resolveFilePath(const QString &explicitPath) {
+    const QString trimmedExplicit = explicitPath.trimmed();
+    if (!trimmedExplicit.isEmpty()) {
+        return trimmedExplicit;
+    }
+    const QString envPath = qEnvironmentVariable("CAMPUSNET_CONFIG").trimmed();
+    if (!envPath.isEmpty()) {
+        return envPath;
+    }
+    return filePath();
+}
+
+namespace {
+
+Config loadConfigFile(const QString &path,
+                      bool isExplicit,
+                      bool *ok,
+                      QString *errorMessage,
+                      bool backupOnCorrupt,
+                      const std::function<Config(const QJsonObject &)> &parser) {
+    auto finish = [ok, errorMessage](bool success, const QString &err) {
+        if (ok) *ok = success;
+        if (errorMessage) *errorMessage = err;
+    };
+
+    if (!QFile::exists(path)) {
+        if (isExplicit) {
+            finish(false, QStringLiteral("配置文件不存在: %1").arg(path));
+        } else {
+            finish(true, QString());
         }
         return {};
     }
+
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        const QString msg = QStringLiteral("无法读取配置文件: %1 (错误: %2)")
+                                .arg(path, file.errorString());
+        qWarning().noquote() << msg;
+        finish(false, msg);
+        return {};
+    }
+
     QByteArray data = file.readAll();
     file.close();
 
@@ -98,28 +131,82 @@ Config Config::load() {
         data.remove(0, 3);
     }
 
-    // 空文件（便携版首次运行）→ 直接用默认配置
+    // 空文件：默认路径（便携版首次运行）直接用默认配置；显式路径视为无效 JSON
     if (data.trimmed().isEmpty()) {
+        if (isExplicit) {
+            finish(false, QStringLiteral("配置文件为空或不是有效 JSON 对象: %1").arg(path));
+        } else {
+            finish(true, QString());
+        }
         return {};
     }
 
     QJsonParseError err;
     const QJsonDocument doc = QJsonDocument::fromJson(data, &err);
     if (err.error != QJsonParseError::NoError) {
+        const QString msg = QStringLiteral("config.json 解析失败 (%1 @ offset %2): %3")
+                                .arg(path)
+                                .arg(err.offset)
+                                .arg(err.errorString());
         qWarning() << "config.json 解析失败:" << err.errorString()
                    << "@ offset" << err.offset;
-        backupCorrupted(path);   // 先备份，再回默认，绝不静默覆盖
+        if (!isExplicit && backupOnCorrupt) {
+            backupCorrupted(path);
+        }
+        finish(false, msg);
         return {};
     }
 
     if (!doc.isObject()) {
+        const QString msg = QStringLiteral("config.json 根节点不是 JSON 对象: %1").arg(path);
         qWarning() << "config.json 根节点不是 JSON 对象";
-        backupCorrupted(path);   // 同上
+        if (!isExplicit && backupOnCorrupt) {
+            backupCorrupted(path);
+        }
+        finish(false, msg);
         return {};
     }
 
-    const QJsonObject root = doc.object();
-    return fromJson(root);
+    finish(true, QString());
+    return parser(doc.object());
+}
+
+} // namespace
+
+Config Config::load() {
+    return loadConfigFile(filePath(), false, nullptr, nullptr, true, &Config::fromJson);
+}
+
+Config Config::loadFromPath(const QString &explicitPath,
+                            bool *ok,
+                            QString *errorMessage,
+                            QString *resolvedPath,
+                            bool backupOnCorrupt) {
+    const bool isExplicit = !explicitPath.trimmed().isEmpty()
+                            || !qEnvironmentVariable("CAMPUSNET_CONFIG").trimmed().isEmpty();
+    const QString path = resolveFilePath(explicitPath);
+    if (resolvedPath) {
+        *resolvedPath = path;
+    }
+    return loadConfigFile(path, isExplicit, ok, errorMessage, backupOnCorrupt, &Config::fromJson);
+}
+
+void Config::applyEnvOverrides() {
+    if (const QString envUser = qEnvironmentVariable("CAMPUSNET_USERNAME"); !envUser.isEmpty()) {
+        username = envUser;
+    }
+    if (const QString envPass = qEnvironmentVariable("CAMPUSNET_PASSWORD"); !envPass.isEmpty()) {
+        password = envPass;
+    }
+    if (qEnvironmentVariableIsSet("CAMPUSNET_DOMAIN")) {
+        domain = qEnvironmentVariable("CAMPUSNET_DOMAIN");
+    }
+    if (const QString envAcId = qEnvironmentVariable("CAMPUSNET_AC_ID"); !envAcId.isEmpty()) {
+        acId = envAcId;
+    }
+    if (qEnvironmentVariableIsSet("CAMPUSNET_BASE_URL")) {
+        baseUrlOverride = qEnvironmentVariable("CAMPUSNET_BASE_URL").trimmed();
+    }
 }
 
 Config Config::fromJson(const QJsonObject &root) {

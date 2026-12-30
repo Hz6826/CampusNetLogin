@@ -35,7 +35,9 @@ SrunClient::SrunClient(QObject *parent)
 
 void SrunClient::log(const QString &level, const QString &msg) {
     emit logMessage(level, msg);
-    qDebug().noquote() << QString("[%1] %2").arg(level, msg);
+    if (m_echoToDebug) {
+        qDebug().noquote() << QString("[%1] %2").arg(level, msg);
+    }
 }
 
 void SrunClient::setStage(const QString &stage) {
@@ -474,6 +476,17 @@ void SrunClient::applyPollingIntervalAndRestart(int intervalMs) {
 
 void SrunClient::setLogSensitive(const bool logSensitive) {
     m_logSensitive = logSensitive;
+}
+
+void SrunClient::setEchoToDebug(const bool enabled) {
+    m_echoToDebug = enabled;
+}
+
+bool SrunClient::isCredentialError(const QString &msg, const QJsonObject &raw) {
+    static const QLatin1String kE2901("E2901");
+    return msg.contains(kE2901)
+           || raw.value(QStringLiteral("error")).toString().contains(kE2901)
+           || raw.value(QStringLiteral("error_msg")).toString().contains(kE2901);
 }
 
 // ============================================================

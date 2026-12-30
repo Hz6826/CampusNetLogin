@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=CampusNetLogin
+Name[zh_CN]=校园网络助手
+Comment=Campus network login client
+Comment[zh_CN]=校园网络认证登录助手
+Exec=CampusNetLogin
+Icon=campusnetlogin
+Terminal=false
+Categories=Network;Utility;
+StartupWMClass=CampusNetLogin

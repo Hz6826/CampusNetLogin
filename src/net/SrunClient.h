@@ -40,6 +40,9 @@ public:
     void applyPollingIntervalAndRestart(int intervalMs);
 
     void setLogSensitive(bool logSensitive);
+    void setEchoToDebug(bool enabled);
+
+    static bool isCredentialError(const QString &msg, const QJsonObject &raw = QJsonObject());
 
     void setBaseUrl(const QString &baseUrl);
 
@@ -167,6 +170,7 @@ private:
     int m_periodicFailureCount = 0;
 
     bool m_logSensitive = false;
+    bool m_echoToDebug = true;
 
     // ---------- 常量 ----------
     static constexpr int kTransferTimeoutMs = 12000;   // QNAM 统一超时（8~15s）
